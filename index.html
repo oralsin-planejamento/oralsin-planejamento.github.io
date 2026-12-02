@@ -30,7 +30,13 @@ function abrir() {
   }, 12000);
 }
 window.addEventListener('message', function (e) {
-  if (e.data && e.data.pf === 'portal-pronto' && /(^|\.)(google\.com|googleusercontent\.com)$/.test(new URL(e.origin).hostname)) { pronto = true; clearTimeout(timer); av.style.display = 'none'; }
+  var doGoogle = false; try { doGoogle = /(^|\.)(google\.com|googleusercontent\.com)$/.test(new URL(e.origin).hostname); } catch (x) {}
+  if (!doGoogle || !e.data) return;
+  if (e.data.pf === 'portal-pronto') { pronto = true; clearTimeout(timer); av.style.display = 'none'; }
+  // Login lembrado (02/12/2026): com cookies de terceiros bloqueados o portal (quadro do Google) não consegue guardar o login;
+  // esta página guarda o token no armazenamento dela e devolve quando o portal abre.
+  if (e.data.pf === 'token-salvar') { try { if (e.data.token) localStorage.setItem('pf-token', String(e.data.token)); else localStorage.removeItem('pf-token'); } catch (x) {} }
+  if (e.data.pf === 'token-pedir') { var t = null; try { t = localStorage.getItem('pf-token'); } catch (x) {} if (t && e.source) e.source.postMessage({pf: 'token', token: t}, e.origin); }
 });
 abrir();
 </script>
