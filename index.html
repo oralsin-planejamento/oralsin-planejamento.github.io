@@ -16,7 +16,8 @@ iframe{border:0;width:100%;height:100%;display:block}
 <div id="aviso" role="status"></div>
 <script>
 // O Google às vezes não responde à abertura do portal (fica em branco). O portal avisa quando abriu (postMessage 'portal-pronto');
-// sem esse aviso em 12 s, esta página recarrega o portal sozinha, até 3 vezes. Depois que abriu, não mexe mais em nada.
+// sem esse aviso, esta página recarrega o portal sozinha, até 3 vezes; a espera cresce a cada tentativa (5 s, 8 s, 12 s, 15 s)
+// para não ficar reabrindo sem parar numa internet lenta (03/12/2026: o Google não responde em ~1 de cada 4 aberturas). Depois que abriu, não mexe mais em nada.
 var URL_PORTAL = 'https://script.google.com/macros/s/AKfycbxow1YNKQ67ze_k6ItNV06GjadKWDdUf4lz266PYQcselCRR7gdyML0k-2TOBwcgR7O/exec';
 var f = document.getElementById('pf'), av = document.getElementById('aviso'), pronto = false, tent = 0, timer = null;
 function abrir() {
@@ -27,7 +28,7 @@ function abrir() {
     if (pronto) return;
     if (tent < 4) { av.textContent = 'O Google demorou para responder. Abrindo de novo… (tentativa ' + (tent + 1) + ')'; av.style.display = 'block'; abrir(); }
     else { av.innerHTML = 'O Google não respondeu.<br>'; var b = document.createElement('button'); b.textContent = 'Tentar de novo'; b.onclick = function () { tent = 0; av.style.display = 'none'; abrir(); }; av.appendChild(b); av.style.display = 'block'; }
-  }, 12000);
+  }, [5000, 8000, 12000, 15000][Math.min(tent, 4) - 1]);
 }
 window.addEventListener('message', function (e) {
   var doGoogle = false; try { doGoogle = /(^|\.)(google\.com|googleusercontent\.com)$/.test(new URL(e.origin).hostname); } catch (x) {}
