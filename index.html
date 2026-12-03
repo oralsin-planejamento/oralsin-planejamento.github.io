@@ -36,9 +36,28 @@ window.addEventListener('message', function (e) {
   if (e.data.pf === 'portal-pronto') { pronto = true; clearTimeout(timer); av.style.display = 'none'; }
   // Login lembrado (02/12/2026): com cookies de terceiros bloqueados o portal (quadro do Google) não consegue guardar o login;
   // esta página guarda o token no armazenamento dela e devolve quando o portal abre.
-  if (e.data.pf === 'token-salvar') { try { if (e.data.token) localStorage.setItem('pf-token', String(e.data.token)); else localStorage.removeItem('pf-token'); } catch (x) {} }
-  if (e.data.pf === 'token-pedir') { var t = null; try { t = localStorage.getItem('pf-token'); } catch (x) {} if (t && e.source) e.source.postMessage({pf: 'token', token: t}, e.origin); }
+  if (e.data.pf === 'token-salvar') { try { if (e.data.token) localStorage.setItem('pf-token', String(e.data.token)); else { localStorage.removeItem('pf-token'); limparCache(); } } catch (x) {} }
+  if (e.data.pf === 'token-pedir') { var t = null, c = null; try { t = localStorage.getItem('pf-token'); c = localStorage.getItem('pf-clinica'); } catch (x) {} if (t && e.source) e.source.postMessage({pf: 'token', token: t, clinica: c}, e.origin); }
+  // Velocidade (03/12/2026): última clínica aberta e os dados das 4 últimas clínicas (o portal confere a versão no servidor).
+  if (e.data.pf === 'clinica-salvar') { try { localStorage.setItem('pf-clinica', String(e.data.clinica || '')); } catch (x) {} }
+  if (e.data.pf === 'cache-ler' && e.source) { var v = null; try { v = JSON.parse(localStorage.getItem('pf-c:' + e.data.chave) || 'null'); } catch (x) {} e.source.postMessage({pf: 'cache', chave: e.data.chave, valor: v}, e.origin); }
+  if (e.data.pf === 'cache-gravar') gravarCache(String(e.data.chave), e.data.valor);
 });
+function listaCache() { try { return JSON.parse(localStorage.getItem('pf-c-lista') || '[]'); } catch (x) { return []; } }
+function limparCache() { try { listaCache().forEach(function (k) { localStorage.removeItem('pf-c:' + k); }); localStorage.removeItem('pf-c-lista'); localStorage.removeItem('pf-clinica'); } catch (x) {} }
+function gravarCache(chave, valor) {
+  try {
+    var txt = JSON.stringify(valor), L = listaCache().filter(function (k) { return k !== chave; });
+    if (txt.length > 1500000) return;
+    L.push(chave);
+    while (L.length > 4) localStorage.removeItem('pf-c:' + L.shift());
+    for (var i = 0; i < 4; i++) {
+      try { localStorage.setItem('pf-c:' + chave, txt); break; }
+      catch (x) { if (L.length <= 1) return; localStorage.removeItem('pf-c:' + L.shift()); }   // sem espaço: tira a mais antiga
+    }
+    localStorage.setItem('pf-c-lista', JSON.stringify(L));
+  } catch (x) {}
+}
 abrir();
 </script>
 </body>
