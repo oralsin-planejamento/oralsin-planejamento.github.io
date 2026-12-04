@@ -7,33 +7,49 @@
 <style>
 html,body{margin:0;height:100%;background:#f4f5f2;overflow:hidden;font-family:Segoe UI,Arial,sans-serif}
 iframe{border:0;width:100%;height:100%;display:block}
-#aviso{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);background:#fff;border:1px solid #d8ddd6;border-radius:10px;padding:16px 22px;color:#1F5138;font-size:15px;box-shadow:0 4px 16px rgba(0,0,0,.08);display:none;text-align:center}
-#aviso button{margin-top:10px;background:#1F5138;color:#fff;border:0;border-radius:6px;padding:8px 16px;font:inherit;cursor:pointer}
+#carga{position:fixed;inset:0;background:#f4f5f2;display:flex;align-items:center;justify-content:center;transition:opacity .35s}
+#carga.some{opacity:0;pointer-events:none}
+#carga .caixa{width:min(320px,80vw);text-align:center;color:#1F5138}
+#carga .tit{font-size:17px;font-weight:600;margin-bottom:14px}
+#carga .trilho{height:6px;background:#dfe5dc;border-radius:3px;overflow:hidden}
+#carga .barra{height:100%;width:0;background:#1F5138;border-radius:3px;transition:width .3s linear}
+#carga .txt{margin-top:10px;font-size:13px;color:#5d6b60;min-height:18px}
+#carga button{margin-top:12px;background:#1F5138;color:#fff;border:0;border-radius:6px;padding:8px 16px;font:inherit;font-size:14px;cursor:pointer;display:none}
 </style>
 </head>
 <body>
 <iframe id="pf" title="Planejamento Financeiro" allow="clipboard-write"></iframe>
-<div id="aviso" role="status"></div>
+<div id="carga" role="progressbar" aria-label="Carregando o Planejamento Financeiro" aria-valuemin="0" aria-valuemax="100">
+  <div class="caixa"><div class="tit">Planejamento Financeiro</div><div class="trilho"><div class="barra" id="barra"></div></div><div class="txt" id="txt">Carregando…</div><button id="denovo">Tentar de novo</button></div>
+</div>
 <script>
 // O Google às vezes não responde à abertura do portal (fica em branco). O portal avisa quando abriu (postMessage 'portal-pronto');
 // sem esse aviso, esta página recarrega o portal sozinha, até 3 vezes; a espera cresce a cada tentativa (5 s, 8 s, 12 s, 15 s)
 // para não ficar reabrindo sem parar numa internet lenta (03/12/2026: o Google não responde em ~1 de cada 4 aberturas). Depois que abriu, não mexe mais em nada.
 var URL_PORTAL = 'https://script.google.com/macros/s/AKfycbxow1YNKQ67ze_k6ItNV06GjadKWDdUf4lz266PYQcselCRR7gdyML0k-2TOBwcgR7O/exec';
-var f = document.getElementById('pf'), av = document.getElementById('aviso'), pronto = false, tent = 0, timer = null;
+var f = document.getElementById('pf'), carga = document.getElementById('carga'), barra = document.getElementById('barra'), txt = document.getElementById('txt'), bt = document.getElementById('denovo');
+var pronto = false, tent = 0, timer = null, ini = Date.now(), anda = null;
+// Barra de progresso (04/12/2026, pedido do Wilian: no lugar do aviso "O Google demorou…"): o Google não informa o progresso real,
+// então a barra avança sozinha, cada vez mais devagar (nunca passa de 92%), e completa quando o portal avisa que abriu.
+// As novas tentativas continuam acontecendo por trás, sem mensagem; só depois da última aparece o botão "Tentar de novo".
+function andar() { var s = (Date.now() - ini) / 1000; barra.style.width = (92 * (1 - Math.exp(-s / 5))).toFixed(1) + '%'; if (s > 9) txt.textContent = 'Quase lá…'; }
+function iniciarBarra() { ini = Date.now(); txt.textContent = 'Carregando…'; bt.style.display = 'none'; carga.classList.remove('some'); carga.style.display = 'flex'; clearInterval(anda); andar(); anda = setInterval(andar, 300); }
+function terminarBarra() { clearInterval(anda); barra.style.width = '100%'; setTimeout(function () { carga.classList.add('some'); setTimeout(function () { carga.style.display = 'none'; }, 400); }, 250); }
+bt.onclick = function () { tent = 0; iniciarBarra(); abrir(); };
 function abrir() {
   tent++;
   f.src = URL_PORTAL + (tent > 1 ? '?r=' + Date.now() : '');
   clearTimeout(timer);
   timer = setTimeout(function () {
     if (pronto) return;
-    if (tent < 4) { av.textContent = 'O Google demorou para responder. Abrindo de novo… (tentativa ' + (tent + 1) + ')'; av.style.display = 'block'; abrir(); }
-    else { av.innerHTML = 'O Google não respondeu.<br>'; var b = document.createElement('button'); b.textContent = 'Tentar de novo'; b.onclick = function () { tent = 0; av.style.display = 'none'; abrir(); }; av.appendChild(b); av.style.display = 'block'; }
+    if (tent < 4) abrir();
+    else { clearInterval(anda); txt.textContent = 'O Google não respondeu.'; bt.style.display = 'inline-block'; }
   }, [5000, 8000, 12000, 15000][Math.min(tent, 4) - 1]);
 }
 window.addEventListener('message', function (e) {
   var doGoogle = false; try { doGoogle = /(^|\.)(google\.com|googleusercontent\.com)$/.test(new URL(e.origin).hostname); } catch (x) {}
   if (!doGoogle || !e.data) return;
-  if (e.data.pf === 'portal-pronto') { pronto = true; clearTimeout(timer); av.style.display = 'none'; }
+  if (e.data.pf === 'portal-pronto') { if (!pronto) terminarBarra(); pronto = true; clearTimeout(timer); }
   // Login lembrado (02/12/2026): com cookies de terceiros bloqueados o portal (quadro do Google) não consegue guardar o login;
   // esta página guarda o token no armazenamento dela e devolve quando o portal abre.
   if (e.data.pf === 'token-salvar') { try { if (e.data.token) localStorage.setItem('pf-token', String(e.data.token)); else { localStorage.removeItem('pf-token'); limparCache(); } } catch (x) {} }
@@ -60,6 +76,7 @@ function gravarCache(chave, valor) {
     localStorage.setItem('pf-c-lista', JSON.stringify(L));
   } catch (x) {}
 }
+iniciarBarra();
 abrir();
 </script>
 </body>
